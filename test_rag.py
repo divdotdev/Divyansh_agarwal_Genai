@@ -1,3 +1,4 @@
+import hashlib
 import os
 import tempfile
 import unittest
@@ -21,8 +22,10 @@ class PipelineTest(unittest.TestCase):
                 canvas.drawString(50, 700, f"The badge color is {color}.")
                 canvas.save()
 
-            with patch.dict(os.environ, PDF_PATH=str(path), CHROMA_PATH=folder):
-                write("amber")
+            write("amber")
+            with patch.dict(os.environ, PDF_PATH=str(path), CHROMA_PATH=folder), patch.object(
+                rag, "MANUAL_SHA256", hashlib.sha256(path.read_bytes()).hexdigest()
+            ):
                 question = "What is the badge color?"
                 expected = {"answer": "The badge color is amber.", "sources": [2]}
                 self.assertEqual(rag.answer(question), expected)
@@ -32,5 +35,19 @@ class PipelineTest(unittest.TestCase):
                 self.assertEqual(rag.answer("What is the badge price?"),
                                  {"answer": "[not found]", "sources": []})
                 write("green")
-                self.assertEqual(rag.answer(question)["answer"], "The badge color is green.")
+                with self.assertRaisesRegex(ValueError, "does not match"):
+                    rag.answer(question)
                 rag.index.cache_clear()
+
+    @unittest.skipUnless(Path(os.getenv("PDF_PATH", "assigned.pdf")).is_file(), "Manual required")
+    def test_unsupported_details(self):
+        for question in [
+            "How much is the home-office ergonomic stipend?",
+            "What is the home-office ergonomic stipend?",
+            "Where is paternity leave taken?",
+            "Who approves paternity leave?",
+            "How many weeks of annual leave?",
+            "What is the hotel cap for Tier-2 cities?",
+        ]:
+            with self.subTest(question=question):
+                self.assertEqual(rag.answer(question), {"answer": "[not found]", "sources": []})

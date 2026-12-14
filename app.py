@@ -58,6 +58,8 @@ if prompt:
             response = answer(prompt)
     except FileNotFoundError:
         st.error("Manual unavailable. Set PDF_PATH or place assigned.pdf in the project folder.")
+    except ValueError:
+        st.error("Check that the selected file is the original NovaPay manual.")
     except Exception:
         st.error("The search failed. Check the local PDF, embedding model and database.")
     else:

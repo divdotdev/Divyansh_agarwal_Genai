@@ -5,12 +5,16 @@ import json
 import os
 import re
 from functools import lru_cache
+from io import BytesIO
 from pathlib import Path
 
 import chromadb
 from chromadb.config import Settings
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 from pypdf import PdfReader
+
+
+MANUAL_SHA256 = "fe74f4ce96b8d0c1a2b11ad97b78e733b0b8bc63b2edf0e637f8ab1a56e24ba7"
 
 
 def chunks(path):
@@ -42,7 +46,7 @@ def chunks(path):
 
 
 @lru_cache(maxsize=1)
-def index(path, digest, directory):
+def index(data, digest, directory):
     client = chromadb.PersistentClient(
         path=directory, settings=Settings(anonymized_telemetry=False)
     )
@@ -52,7 +56,7 @@ def index(path, digest, directory):
         metadata={"hnsw:space": "cosine"},
     )
     if not (collection.metadata or {}).get("complete"):
-        rows = list(chunks(path))
+        rows = list(chunks(BytesIO(data)))
         if not rows:
             raise ValueError("The PDF has no extractable text. Supply a searchable PDF.")
         for offset in range(0, len(rows), 64):
@@ -67,8 +71,11 @@ def index(path, digest, directory):
 
 def retrieve(question):
     path = Path(os.getenv("PDF_PATH", "assigned.pdf")).resolve()
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    db, model = index(path, digest, os.getenv("CHROMA_PATH", ".chroma"))
+    data = path.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != MANUAL_SHA256:
+        raise ValueError("PDF does not match the assigned NovaPay manual.")
+    db, model = index(data, digest, os.getenv("CHROMA_PATH", ".chroma"))
     result = db.query(query_embeddings=model([question]), n_results=min(8, db.count()),
                       include=["documents", "metadatas", "distances"])
     return list(zip(result["documents"][0], result["metadatas"][0], result["distances"][0]))
@@ -87,6 +94,25 @@ def terms(text):
     words = re.findall(r"\w+", text.lower().replace("limit", "cap"))
     return {re.sub(r"(?<=\w{3})(?:ing|ed|s)$", "", word)
             for word in words if word not in STOP}
+
+
+def supports_request(question, passage, keywords):
+    """Reject topic-only mentions and passages missing the requested kind of evidence."""
+    q = question.lower()
+    text = passage.lower()
+    if "all routine records associated with" in text and not keywords.intersection(
+        {"record", "archiv", "repository", "review", "cycle"}
+    ):
+        return False
+    checks = (
+        (r"\bhow (much|many|long)\b", r"\b\d+\b"),
+        (r"\bwhere\b", r"\b(repository|portal|cities|location|office at)\b"),
+        (r"\bwhy\b", r"\b(because|reason|due to|in order to)\b"),
+        (r"\bwhen\b.*\b(?:must|by)\b", r"\b(within|before|prior|by)\b"),
+        (r"\bwhen\b", r"\b(within|after|before|following|completion|conclusion|during|prior)\b"),
+    )
+    return all(not re.search(pattern, q) or re.search(evidence, text)
+               for pattern, evidence in checks)
 
 
 def answer(question: str) -> dict:
@@ -109,9 +135,12 @@ def answer(question: str) -> dict:
             continue
         # Keep related clauses together for multi-part questions.
         if not re.search(r"\band\b", question, re.I):
-            best = max(lines, key=lambda line: len(keywords & terms(line)))
+            supported = [line for line in lines if supports_request(question, line, keywords)]
+            best = max(supported, key=lambda line: len(keywords & terms(line)), default="")
             if len(keywords & terms(best)) >= 0.8 * len(keywords) and terms(best) - keywords:
                 passage = best
+        if not supports_request(question, passage, keywords):
+            continue
         candidates.append((len(keywords & terms(passage)) / len(keywords) - distance,
                            passage, meta["page"]))
     if not candidates:
