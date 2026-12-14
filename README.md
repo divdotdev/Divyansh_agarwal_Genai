@@ -17,6 +17,10 @@ python assess.py
 
 Chroma downloads the all-MiniLM-L6-v2 ONNX model on first use if it is absent from the local cache. Only PDF text enters the collection. Set `CHROMA_PATH` to change the default database directory (`.chroma/`). Keep secrets in environment variables. Local PDFs, database files and .env files are excluded from Git.
 
+## Chat website
+
+From the project directory with the environment activated and the manual configured, run `streamlit run app.py`. Visit [Ask HR](http://127.0.0.1:8501). The server binds only to the local machine. Select one of the five assessment prompts or type a question. Each response uses the PDF independently. The sidebar clears session history. No API key is needed.
+
 ## Workflow
 
 1. Calculate the PDF's SHA-256 digest and open the corresponding local ChromaDB collection. A completed collection skips extraction and document embedding. A changed PDF gets a separate collection.
