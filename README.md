@@ -4,13 +4,12 @@ This Python project retrieves passages from the 50-page NovaPay Global Human Res
 
 ## Run
 
-Use Python 3.12 and place the assigned searchable PDF at `assigned.pdf` or set `PDF_PATH` to its path.
+Use Python 3.12. Copy the original `novapay_global_hr_manual_50p.pdf` into the project root as `assigned.pdf`. Alternatively, set `PDF_PATH` to the original file’s absolute path. The manual is supplied separately.
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-export PDF_PATH="$HOME/Downloads/novapay_global_hr_manual_50p.pdf"
 python rag.py "What is the cliff period for Band-3 ESOP grants?"
 python app.py
 ```
@@ -29,11 +28,52 @@ Try `lave policy`, `patrnity lave` or `hotel limt`. Local spelling correction us
 
 ## RAG architecture and workflow
 
-1. Calculate the PDF's SHA-256 digest and open the corresponding local ChromaDB collection. A completed collection skips extraction and document embedding. The application rejects files whose SHA-256 differs from the original NovaPay manual before opening the index.
-2. Read each page with pypdf. Remove running headers and footers, and isolate policy text from recurring compliance notes. The assigned PDF produces 100 chunks. Split at sentence and paragraph boundaries, subdivide long spans into 70-word units and group units into chunks of up to 150 words. Within a long section, consecutive chunks share one unit. Separate policy and compliance sections do not overlap. Each chunk carries its page number and a unique ID.
-3. Embed chunks in batches with MiniLM and persist vectors, text and metadata through Chroma's PersistentClient.
-4. Embed each question and retrieve up to eight chunks by cosine similarity. Require coverage of normalized query terms. Single-topic searches can filter Chroma documents by term before ranking. The cosine similarity minimum is 0.32 except for short topic searches matching policy text. Select the most relevant sentence with at least 80% coverage or keep the passage together for compound questions. Reject generic recordkeeping mentions and check for evidence of the requested quantity, location, reason or timing. Assemble the answer from the retrieved text alone.
-5. Import `answer` from `rag.py`. The return format is `{"answer": "…", "sources": [2]}`. When no passage qualifies the function returns `{"answer": "[not found]", "sources": []}`.
+The assistant uses extractive retrieval-augmented generation (RAG). [rag.py](rag.py) selects text from retrieved handbook passages. It uses no external answer service.
+
+```mermaid
+flowchart TD
+    A[Assigned PDF] --> B[Verify SHA-256]
+    B --> C{Completed index?}
+    C -->|No| D[Extract pages and create overlapping chunks]
+    D --> E[Embed chunks with MiniLM]
+    E --> F[(Local ChromaDB)]
+    C -->|Yes| F
+    G[Chat or Python question] --> H[Normalize and embed query]
+    H --> I[Retrieve up to eight chunks]
+    F --> I
+    I --> J{Supporting passage found?}
+    J -->|Yes| K[Return extract and page number]
+    J -->|No| L[Return missing-answer marker and empty sources]
+```
+
+### Building and reusing the index
+
+1. **PDF ingestion.** Check the file’s SHA-256 against the assigned manual before opening its collection. On first use, pypdf extracts text from all 50 pages. The pipeline removes running headers and footers and separates policy text from recurring compliance notes.
+2. **Text chunking.** Split at sentence and paragraph boundaries. Divide long spans into units of up to 70 words and group them into chunks of up to 150 words. Adjacent chunks within a long section share one unit. Overlap stops at page and section boundaries. The manual produces 100 chunks with unique IDs and one-based page numbers.
+3. **Embedding generation.** Chroma’s default embedding function runs the all-MiniLM-L6-v2 ONNX model locally in batches of up to 64 chunks.
+4. **ChromaDB persistence.** A `PersistentClient` stores vectors, text, IDs and page metadata in a cosine-distance collection keyed by the manual’s digest and index version. A completed collection is reused on later runs. Only new questions need embedding.
+
+### Answering a question
+
+1. Normalize the question, correct likely spelling errors and embed it with the same MiniLM model. For a single topic, the retriever can filter by term before ranking.
+2. Retrieve up to eight chunks by cosine similarity. Require coverage of normalized query terms. The minimum similarity is 0.32 except for short topic searches matching policy text.
+3. Check for the requested evidence, such as a quantity or deadline. Prefer a sentence covering at least 80% of the query terms when appropriate. Keep related sentences together for compound questions.
+4. Return the selected extract with its PDF page. If no passage qualifies, return exactly `{"answer": "[not found]", "sources": []}`.
+
+The required function is `def answer(question: str) -> dict`. For example, from the project directory run the following Python code.
+
+```python
+from rag import answer
+
+print(answer("Where must employees book accommodations for international business travel?"))
+```
+
+```json
+{
+  "answer": "Employees traveling internationally on approved company business must book accommodations through the corporate travel portal.",
+  "sources": [27]
+}
+```
 
 Matching is heuristic. Paraphrases may be missed and overlapping terms can select a passage that does not fully answer a question. Scanned pages need a text layer.
 
@@ -43,43 +83,39 @@ Matching is heuristic. Paraphrases may be missed and overlapping terms can selec
 
 Run `python assess.py` to print the results, regenerate [results.json](results.json) and write `report.html`. Open that file locally to inspect the report. A mismatch causes a nonzero exit code.
 
-| Question | Expected from the manual | Actual | Source |
-|---|---|---|---|
-| 1 | 12-month cliff, 25% vested at cliff, 75% over 12 quarters, 48 months total | Exact match | p. 11, §3.1 |
-| 2 | `[not found]` | `[not found]` | None |
-| 3 | USD 350 per night excluding local occupancy taxes | Exact match | p. 27, §6.2 |
-| 4 | Six weeks at full pay, taken within six months of birth or placement | Exact match | p. 39, §8.4 |
-| 5 | `[not found]` | `[not found]` | None |
+### Expected answers versus actual generated answers
 
-### Q1. What is the cliff period and total vesting schedule for Employee Stock Ownership Plans (ESOPs) granted to Band-3 engineers?
+The expected column summarizes the handbook. The generated column reproduces the complete output. The runner checks the full reference text and page list in `assessment.json`.
 
-Full-time Band-3 and above engineers receive equity grants under the NovaPay 2026 ESOP Plan. All Band-3 ESOP grants are governed by a mandatory 1-year (12-month) cliff period, at the completion of which 25% of the granted options vest. The total vesting schedule is 4 years (48 months), with the remaining 75% vesting in equal quarterly installments over the subsequent 12 quarters.
+#### Q1. What is the cliff period and total vesting schedule for Employee Stock Ownership Plans (ESOPs) granted to Band-3 engineers?
 
-*Page 11*
+| Expected answer | Actual generated answer | Source |
+|---|---|---|
+| Band-3 grants have a 12-month cliff with 25% vesting then. The remaining 75% vests quarterly over 12 quarters, for 48 months total. | Full-time Band-3 and above engineers receive equity grants under the NovaPay 2026 ESOP Plan. All Band-3 ESOP grants are governed by a mandatory 1-year (12-month) cliff period, at the completion of which 25% of the granted options vest. The total vesting schedule is 4 years (48 months), with the remaining 75% vesting in equal quarterly installments over the subsequent 12 quarters. | Page 11, §3.1 |
 
-### Q2. Which items are listed on the 4th-floor cafeteria lunch menu for this Friday?
+#### Q2. Which items are listed on the 4th-floor cafeteria lunch menu for this Friday?
 
-[not found]
+| Expected answer | Actual generated answer | Source |
+|---|---|---|
+| [not found] | [not found] | No supporting page |
 
-*No supporting page*
+#### Q3. What is the maximum daily hotel-lodging reimbursement limit, in USD, for employee business travel to Tier-1 international cities?
 
-### Q3. What is the maximum daily hotel-lodging reimbursement limit, in USD, for employee business travel to Tier-1 international cities?
+| Expected answer | Actual generated answer | Source |
+|---|---|---|
+| USD 350 per night, excluding local occupancy taxes. | For Tier-1 international cities (specifically London, New York, Tokyo, Zurich, and Singapore), the maximum daily hotel lodging reimbursement cap is $350 USD per night (excluding local occupancy taxes). | Page 27, §6.2 |
 
-For Tier-1 international cities (specifically London, New York, Tokyo, Zurich, and Singapore), the maximum daily hotel lodging reimbursement cap is $350 USD per night (excluding local occupancy taxes).
+#### Q4. How many weeks of paid paternity leave are full-time employees entitled to, and within what period after the child's birth must the leave be taken?
 
-*Page 27*
+| Expected answer | Actual generated answer | Source |
+|---|---|---|
+| Six weeks (30 working days) at full pay, taken within six months (26 weeks) of birth or adoption placement. | All full-time NovaPay employees globally are entitled to 6 weeks (30 working days) of 100% paid paternity leave following the birth or legal adoption of a child. This 6-week paid paternity leave must be taken within 6 months (26 weeks) of the date of birth or adoption placement. | Page 39, §8.4 |
 
-### Q4. How many weeks of paid paternity leave are full-time employees entitled to, and within what period after the child's birth must the leave be taken?
+#### Q5. What annual percentage rate (APR) is charged on NovaPay's consumer gold credit card?
 
-All full-time NovaPay employees globally are entitled to 6 weeks (30 working days) of 100% paid paternity leave following the birth or legal adoption of a child. This 6-week paid paternity leave must be taken within 6 months (26 weeks) of the date of birth or adoption placement.
-
-*Page 39*
-
-### Q5. What annual percentage rate (APR) is charged on NovaPay's consumer gold credit card?
-
-[not found]
-
-*No supporting page*
+| Expected answer | Actual generated answer | Source |
+|---|---|---|
+| [not found] | [not found] | No supporting page |
 
 ## Execution screenshot
 
