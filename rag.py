@@ -17,8 +17,16 @@ def chunks(path):
     """Keep page boundaries and overlap by one sentence where possible."""
     for page, pdf_page in enumerate(PdfReader(path).pages, 1):
         text = pdf_page.extract_text() or ""
+        # Separate repeated running matter from the policy body.
+        text = re.split(r"={20,}\s*", text, maxsplit=1)[-1]
+        text = re.sub(r"(?m)^Page \d+ of \d+ \|.*$", "", text)
+        text = re.sub(r"(?m)^SECTION [\d.]+: .*\n", "", text)
+        text = re.sub(r"(?m)^ *Operational Compliance Note", "\n\nOperational Compliance Note", text)
         units = []
         for part in re.split(r"(?<=[.!?])\s+|\n\s*\n", text):
+            if part.startswith("Operational Compliance Note") and units:
+                yield f"p{page}-policy", page, "\n".join(units)
+                units = []
             words = part.split()
             for i in range(0, len(words), 70):
                 units.append(" ".join(words[i:i+70]))
@@ -40,7 +48,7 @@ def index(path, digest, directory):
     )
     model = DefaultEmbeddingFunction()
     collection = client.get_or_create_collection(
-        name="minilm-v1-" + digest, embedding_function=None,
+        name="minilm-v2-" + digest, embedding_function=None,
         metadata={"hnsw:space": "cosine"},
     )
     if not (collection.metadata or {}).get("complete"):
@@ -69,12 +77,16 @@ def retrieve(question):
 STOP = set("""a an the is was were are be do does did have has had in on to from of for
 with by and or as at about what which when where who how why can could would should
 this that these those it its their any according pdf document please explain describe
-list give me tell you i my your""".split())
+list give me tell you i my your long much many after before within under
+must required require does get take taken receive please novapay policy per
+employee employees company full time specific state total period s""".split())
 
 
 def terms(text):
-    return {word.removesuffix("s") if len(word) > 4 else word
-            for word in re.findall(r"\w+", text.lower()) if word not in STOP}
+    text = re.sub(r"([A-Z][a-z]+ ){2,}[^ ]+ \(([A-Z]{2,}s?)\)", r"\2", text)
+    words = re.findall(r"\w+", text.lower().replace("limit", "cap"))
+    return {re.sub(r"(?<=\w{3})(?:ing|ed|s)$", "", word)
+            for word in words if word not in STOP}
 
 
 def answer(question: str) -> dict:
@@ -88,15 +100,20 @@ def answer(question: str) -> dict:
         if distance > 0.68 or not keywords <= terms(doc):
             continue
         lines = doc.splitlines()
-        for i, line in enumerate(lines):
-            overlap = len(keywords & terms(line)) / len(keywords)
-            if overlap < 0.5:
-                continue
-            passage = line
-            if overlap < 1 or line.endswith(("?", ":")) or not terms(line) - keywords:
-                passage = " ".join(lines[max(i-1, 0):i+2])
-            if keywords <= terms(passage) and terms(passage) - keywords:
-                candidates.append((overlap - distance, passage, meta["page"]))
+        if "Reference Clause" in doc:
+            # Do not treat a topic mentioned only in a heading as a policy.
+            lines = [re.sub(r"^.*?\(Reference Clause [\d.]+\)\s*", "", line)
+                     for line in lines]
+        passage = " ".join(lines).strip()
+        if not keywords <= terms(passage) or not terms(passage) - keywords:
+            continue
+        # Keep related clauses together for multi-part questions.
+        if not re.search(r"\band\b", question, re.I):
+            best = max(lines, key=lambda line: len(keywords & terms(line)))
+            if len(keywords & terms(best)) >= 0.8 * len(keywords) and terms(best) - keywords:
+                passage = best
+        candidates.append((len(keywords & terms(passage)) / len(keywords) - distance,
+                           passage, meta["page"]))
     if not candidates:
         return missing
     _, passage, page = max(candidates, key=lambda row: row[0])
