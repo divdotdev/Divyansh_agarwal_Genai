@@ -3,20 +3,26 @@ import os
 import unittest
 from pathlib import Path
 
-from streamlit.testing.v1 import AppTest
+from starlette.testclient import TestClient
+
+from app import app
 
 
-@unittest.skipUnless(Path(os.getenv("PDF_PATH", "assigned.pdf")).is_file(), "Manual required")
 class WebsiteTest(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(app, base_url="http://localhost")
+        self.addCleanup(self.client.close)
+
+    def test_chat_only(self):
+        page = self.client.get("/")
+        self.assertEqual(page.status_code, 200)
+        self.assertNotRegex(page.text.lower(), r"assessment|passed|exact_match")
+        for file in ["report.html", "assessment.json", "results.json", "assigned.pdf"]:
+            self.assertEqual(self.client.get("/" + file).status_code, 404)
+        self.assertEqual(self.client.post("/ask", json={"question": " "}).status_code, 400)
+
+    @unittest.skipUnless(Path(os.getenv("PDF_PATH", "assigned.pdf")).is_file(), "Manual required")
     def test_chat(self):
-        app = AppTest.from_file("app.py", default_timeout=60).run()
-        cases = json.loads(Path("assessment.json").read_text())
-        for i, case in enumerate(cases, 1):
-            app.button(key=f"q{i}").click().run()
-            self.assertFalse(app.exception)
-            self.assertEqual(app.session_state["history"][-1], (
-                case["question"], {"answer": case["expected"], "sources": case["pages"]}))
-        app.chat_input[0].set_value(cases[1]["question"]).run()
-        self.assertEqual(len(app.session_state["history"]), 6)
-        app.sidebar.button[0].click().run()
-        self.assertEqual(app.session_state["history"], [])
+        for case in json.loads(Path("assessment.json").read_text()):
+            response = self.client.post("/ask", json={"question": case["question"]})
+            self.assertEqual(response.json(), {"answer": case["expected"], "sources": case["pages"]})

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NovaPay · Ask HR</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+:root{--green:#125948;--ink:#173933;--muted:#63726c;--line:#dfe4dc}
+body{margin:0;background:#f9f9f5;color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;height:100dvh;display:flex;flex-direction:column}
+button,textarea{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:9px;background:transparent;border:0;cursor:pointer;transition:background .18s,transform .18s}
+button:hover{background:#e8eee7}button:active{transform:scale(.98)}button:focus-visible{outline:3px solid #75ab9c}
+svg{display:block;flex:none}.icon{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+header,footer,.brand,.tools,.topics,.identity{display:flex;align-items:center}
+header{padding:20px 4%;border-bottom:1px solid var(--line);justify-content:space-between}
+.brand{gap:10px;font-size:22px;font-weight:700;letter-spacing:-.8px}
+.mark{background:var(--green);border-radius:11px;width:36px;height:36px;padding:7px;color:white}
+.brand span{font-size:14px;font-weight:500;color:var(--muted);border-left:1px solid #cdd6cf;padding-left:17px;margin-left:7px;letter-spacing:0}
+#new,.topics button{border:1px solid #d9dfd7;border-radius:30px;font-size:14px;font-weight:500;padding:9px 16px}
+main{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+#wrap{width:min(738px,92%);margin:auto;padding:30px 0 55px}
+#intro{text-align:center}
+.art{width:180px;height:122px;margin:auto}
+h1{font:normal clamp(40px,5vw,62px)/1.1 Georgia,serif;letter-spacing:-2.2px;margin:21px 0 12px}
+h1 em{color:#28755e}
+#intro p{margin:0 0 34px;color:var(--muted);font-size:17px}
+form{padding:20px 20px 15px;background:white;border:1px solid #d2dcd4;box-shadow:0 8px 28px #193f3010,0 2px 4px #193f3006;border-radius:23px}
+form:focus-within{border-color:#7ca99b;box-shadow:0 0 0 3px #2972590a,0 8px 22px #193f3010}
+textarea{width:100%;resize:none;background:none;border:none;outline:none;display:block;font-size:17px;max-height:135px;padding:0 2px}
+textarea::placeholder{color:#7a8681}
+.tools{justify-content:space-between;margin-top:9px}
+.source{display:inline-flex;gap:7px;align-items:center;font-size:13px;color:var(--green);background:#edf5ef;border-radius:9px;padding:6px 10px}
+.source svg{width:16px;height:16px}
+#send{border-radius:50%;width:43px;height:43px;background:var(--green);color:white}
+#send:hover{background:#23765e}#send:disabled{opacity:.5;cursor:wait}
+.topics{gap:10px;justify-content:center;flex-wrap:wrap;margin:22px 0 0}
+.topics button{background:#fff9;padding:10px 15px}
+.topics button:hover{background:#edf2ec}
+footer{justify-content:center;gap:6px;color:var(--muted);font-size:12px;padding:13px 0 19px}
+footer svg{width:14px!important}
+#messages{overflow-wrap:anywhere;white-space:pre-wrap}
+.question{background:#e6eee7;padding:12px 19px;border-radius:21px 21px 5px 21px;margin:0 0 24px auto;width:fit-content;max-width:85%}
+.identity{gap:8px;font-weight:600;font-size:15px}
+.identity svg{width:27px;height:27px;padding:5px;border-radius:8px}
+.reply{margin:8px 0 36px 35px;line-height:1.7;color:#253d36}
+.reply .source{display:flex;width:fit-content;margin-top:13px}
+.active #intro,.active .topics{display:none}
+.active #wrap{margin:0 auto;flex:1;display:flex;flex-direction:column;padding-bottom:0}
+.active #messages{flex:1}
+.active #dock{position:sticky;bottom:0;background:#f9f9f5;padding:12px 0}
+.active textarea{height:29px}.active form{padding:15px 18px}
+@media(max-width:600px){
+header{padding:14px 4%}.brand{font-size:19px;gap:7px}.brand span{padding-left:10px;margin-left:3px;font-size:13px}
+#new{padding:8px 11px;font-size:13px}#wrap{padding:18px 0}
+.art{width:142px;height:100px}h1{margin-top:12px;letter-spacing:-1.5px}#intro p{font-size:15px;margin:0 auto 24px;max-width:310px}
+.topics{gap:7px;margin-top:15px}.topics button{font-size:13px;padding:8px 11px}
+form{padding:15px}.reply{margin-left:0}footer{padding:8px 0 13px}
+}
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="logo" viewBox="0 0 24 24"><path d="M3 20V4l18 16V4M3 12l9 8M12 4l9 8" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"/></symbol>
+</defs></svg>
+<header><div class="brand"><svg class="mark"><use href="#logo"/></svg>NovaPay<span>Ask HR</span></div>
+<button id="new"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New chat</button></header>
+<main><div id="wrap">
+<section id="intro">
+<svg class="art" viewBox="0 0 200 135" aria-hidden="true">
+<circle cx="101" cy="69" r="62" fill="#e4eee4"/>
+<ellipse cx="100" cy="120" rx="80" ry="6" fill="#dbe5db"/>
+<g stroke="#165849" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+<path d="M19 55Q59 38 101 66Q141 38 181 55L178 112Q143 100 108 118Q100 126 92 118Q55 100 22 112Z" fill="#236653"/>
+<path d="M26 50Q67 39 100 65Q138 39 174 50L172 105Q132 97 100 114Q63 97 28 105Z" fill="#f9edcf"/>
+<path d="M100 113Q75 92 36 98L35 39Q70 33 100 60Q128 33 165 39L164 98Q129 92 100 113Z" fill="#fffef8"/>
+<path d="M100 61v51M46 54q21-1 40 12M46 65q21-1 40 12M46 76q14-1 27 5M114 66q19-13 40-12M114 77q19-13 40-12M114 88q14-10 29-11" stroke="#8ba99b" stroke-width="2"/>
+<path d="M135 42v32l7-6 7 3V39Z" fill="#efa557"/>
+<path d="M91 4Q91 24 73 25Q90 25 91 44Q93 25 110 25Q93 23 91 4Z" fill="#ffc367"/>
+<path d="M139 9v14m-7-7h14M30 19v12m-6-6h12M183 31v10m-5-5h10"/>
+</g></svg>
+<h1>How can I <em>help?</em></h1>
+<p>Ask a question about NovaPay’s HR policies and benefits.</p>
+</section>
+<div id="messages" role="log" aria-live="polite"></div>
+<div id="dock"><form>
+<textarea rows="2" maxlength="600" aria-label="Ask HR" placeholder="Ask about leave, travel, benefits…" required></textarea>
+<div class="tools"><span class="source"><svg class="icon"><use href="#book"/></svg>HR handbook</span>
+<button id="send" aria-label="Send question"><svg class="icon" viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></div></form>
+<div class="topics">
+<button><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12 5 2 2 4-4"/></svg>Paternity leave</button>
+<button><svg class="icon" viewBox="0 0 24 24"><path d="m3 12 7-2V4a2 2 0 0 1 4 0v6l7 2v3l-7-1v4l2 2v1l-4-1-4 1v-1l2-2v-4l-7 1Z"/></svg>Business travel</button>
+<button><svg class="icon" viewBox="0 0 24 24"><path d="M4 20v-6m6 6V9m6 11v-4M3 10l6-6 5 6 7-7m-5 0h5v5"/></svg>ESOP vesting</button>
+</div></div></div></main>
+<footer><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>Private to this device</footer>
+<script>
+const $=s=>document.querySelector(s), input=$("textarea"), form=$("form"), log=$("#messages"), main=$("main");
+let pending;
+function scrollEnd(){main.scrollTop=main.scrollHeight}
+function add(cls,text,parent=log){
+ const el=document.createElement("div");el.className=cls;el.textContent=text;parent.append(el);return el;
+}
+function resize(){input.style.height="auto";input.style.height=Math.min(135,Math.max(input.scrollHeight,main.classList.contains("active")?29:54))+"px"}
+input.oninput=resize;
+input.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit()}};
+for(const b of document.querySelectorAll(".topics button"))b.onclick=()=>{input.value=b.textContent;form.requestSubmit()};
+$("#new").onclick=()=>{
+ pending?.abort();pending=null;log.replaceChildren();main.classList.remove("active");input.value="";input.style.height="";$("#send").disabled=false;input.focus();
+};
+form.onsubmit=async e=>{
+ e.preventDefault();const question=input.value.trim();if(!question||pending)return;
+ const controller=pending=new AbortController();$("#send").disabled=true;
+ main.classList.add("active");input.value="";resize();add("question",question);
+ const id=add("identity","Ask HR");id.prepend($(".mark").cloneNode(true));
+ const reply=add("reply","Searching the handbook…");scrollEnd();
+ try{
+ const response=await fetch("/ask",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question}),signal:controller.signal});
+ if(!response.ok)throw Error();
+ const data=await response.json();reply.textContent=data.answer;
+ if(data.sources.length){const tag=add("source","HR handbook · Page "+data.sources.join(", "),reply);tag.prepend($(".tools svg").cloneNode(true))}
+ }catch(err){if(err.name!=="AbortError")reply.textContent="I couldn’t reach the handbook. Please try again."}
+ finally{if(pending===controller){pending=null;$("#send").disabled=false;scrollEnd();input.focus()}}
+};
+</script></body></html>

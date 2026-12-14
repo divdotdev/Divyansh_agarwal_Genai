@@ -1,3 +1,4 @@
 chromadb==1.5.9
 pypdf==7.3.1
-streamlit==1.68.0
+starlette==1.10.0
+uvicorn==0.56.0

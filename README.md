@@ -12,14 +12,16 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 export PDF_PATH="$HOME/Downloads/novapay_global_hr_manual_50p.pdf"
 python rag.py "What is the cliff period for Band-3 ESOP grants?"
-python assess.py
+python app.py
 ```
 
 Chroma downloads the all-MiniLM-L6-v2 ONNX model on first use if it is absent from the local cache. Only PDF text enters the collection. Set `CHROMA_PATH` to change the default database directory (`.chroma/`). Keep secrets in environment variables. Local PDFs, database files and .env files are excluded from Git.
 
 ## Chat website
 
-From the project directory with the environment activated and the manual configured, run `streamlit run app.py`. Visit [Ask HR](http://127.0.0.1:8501). The server binds only to the local machine. Select one of the five assessment prompts or type a question. Each response uses the PDF independently. The sidebar clears session history. No API key is needed.
+Open [Ask HR](http://127.0.0.1:8501) after starting the server with `python app.py`. Type a handbook question or select a topic. Press Enter to send and Shift+Enter for a new line. Each question is answered independently. New chat clears the conversation, which lives only in the current tab.
+
+The Starlette server binds to the local loopback address. It serves the chat page and the question endpoint only. The PDF, database and evaluation files stay outside the web interface.
 
 ## Short queries and typos
 
@@ -90,4 +92,4 @@ python -m pip install -r requirements-dev.txt
 python -m unittest -v
 ```
 
-The test creates a temporary two-page fixture and isolated database to check page attribution, missing information, index reuse and rejection of an unrelated PDF. With the manual present, tests also exercise the five chat buttons and nine unsupported questions plus six short or misspelled queries.
+The test creates a temporary two-page fixture and isolated database to check page attribution, missing information, index reuse and rejection of an unrelated PDF. With the manual present, tests also exercise the chat endpoint with five questions and nine unsupported questions plus six short or misspelled queries.
