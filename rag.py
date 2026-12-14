@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+from difflib import get_close_matches
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
@@ -69,15 +70,61 @@ def index(data, digest, directory):
     return collection, model
 
 
-def retrieve(question):
+def manual_index():
     path = Path(os.getenv("PDF_PATH", "assigned.pdf")).resolve()
     data = path.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
     if digest != MANUAL_SHA256:
         raise ValueError("PDF does not match the assigned NovaPay manual.")
-    db, model = index(data, digest, os.getenv("CHROMA_PATH", ".chroma"))
+    return index(data, digest, os.getenv("CHROMA_PATH", ".chroma"))
+
+
+@lru_cache(maxsize=1)
+def vocabulary(collection_id, directory):
+    # Cache the spelling vocabulary separately for each persistent collection.
+    db, _ = manual_index()
+    documents = db.get(include=["documents"])["documents"]
+    return sorted(set(re.findall(r"[a-z]+", " ".join(documents).lower())) | {"limit"})
+
+
+def normalize(question, db):
+    """Repair likely spelling slips without dropping unfamiliar qualifiers."""
+    words = vocabulary(str(db.id), os.getenv("CHROMA_PATH", ".chroma"))
+
+    def correct(match):
+        token = match.group()
+        word = token.lower()
+        if len(word) < 4 or word in STOP or word in words or word.rstrip("s") in words:
+            return token
+        # Preserve distinct categories such as maternity versus paternity.
+        choices = [w for w in words if w[0] == word[0] and abs(len(w) - len(word)) <= 1]
+        matches = get_close_matches(word, choices, n=2, cutoff=0.84)
+        if len(matches) != 1:
+            return token
+        candidate = matches[0]
+        if len(word) != len(candidate):
+            short, long = sorted([word, candidate], key=len)
+            if any(long[:i] + long[i+1:] == short for i in range(len(long))):
+                return candidate
+        elif sorted(word) == sorted(candidate) or (
+            len(word) >= 7 and sum(a != b for a, b in zip(word, candidate)) == 1
+        ):
+            return candidate
+        return token
+
+    return re.sub(r"\b[a-zA-Z]+\b", correct, question)
+
+
+def retrieve(question, db, model, keywords):
+    # A lone topic can be swamped by repeated boilerplate in the manual.
+    # Restrict vector search to documents containing that topic when possible.
+    filters = {}
+    if len(keywords) == 1:
+        term = next(iter(keywords))
+        if len(term) >= 4 and term.isalpha():
+            filters["where_document"] = {"$regex": f"(?i)\\b{term}"}
     result = db.query(query_embeddings=model([question]), n_results=min(8, db.count()),
-                      include=["documents", "metadatas", "distances"])
+                      include=["documents", "metadatas", "distances"], **filters)
     return list(zip(result["documents"][0], result["metadatas"][0], result["distances"][0]))
 
 
@@ -86,7 +133,7 @@ with by and or as at about what which when where who how why can could would sho
 this that these those it its their any according pdf document please explain describe
 list give me tell you i my your long much many after before within under
 must required require does get take taken receive please novapay policy per
-employee employees company full time specific state total period s""".split())
+employee employees company full time specific state total period s pls plz info details regarding""".split())
 
 
 def terms(text):
@@ -118,12 +165,19 @@ def supports_request(question, passage, keywords):
 def answer(question: str) -> dict:
     """Return verbatim evidence and one-based PDF pages."""
     missing = {"answer": "[not found]", "sources": []}
+    db, model = manual_index()
+    question = normalize(question, db)
     keywords = terms(question)
     if not keywords:
         return missing
     candidates = []
-    for doc, meta, distance in retrieve(question):
-        if distance > 0.68 or not keywords <= terms(doc):
+    topic = len(keywords) <= 2 and not re.search(
+        r"\b(how|who|why|where|when|which|must|can|does|is|are)\b", question, re.I
+    )
+    for doc, meta, distance in retrieve(question, db, model, keywords):
+        if not keywords <= terms(doc):
+            continue
+        if distance > 0.68 and (not topic or "Reference Clause" in doc or "Compliance Note" in doc):
             continue
         lines = doc.splitlines()
         if "Reference Clause" in doc:
@@ -134,7 +188,7 @@ def answer(question: str) -> dict:
         if not keywords <= terms(passage) or not terms(passage) - keywords:
             continue
         # Keep related clauses together for multi-part questions.
-        if not re.search(r"\band\b", question, re.I):
+        if not topic and not re.search(r"\band\b", question, re.I):
             supported = [line for line in lines if supports_request(question, line, keywords)]
             best = max(supported, key=lambda line: len(keywords & terms(line)), default="")
             if len(keywords & terms(best)) >= 0.8 * len(keywords) and terms(best) - keywords:

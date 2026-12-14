@@ -48,7 +48,7 @@ for question, result in history:
         st.text(question)
     show_result(result)
 
-typed = st.chat_input("Ask about benefits, travel or leave…", max_chars=600)
+typed = st.chat_input("Try “leave policy”, “hotel cap” or “ESOP”…", max_chars=600)
 prompt = (typed or selected or "").strip()
 if prompt:
     with st.chat_message("user"):

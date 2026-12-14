@@ -42,6 +42,9 @@ class PipelineTest(unittest.TestCase):
     @unittest.skipUnless(Path(os.getenv("PDF_PATH", "assigned.pdf")).is_file(), "Manual required")
     def test_unsupported_details(self):
         for question in [
+            "lave policy for holidays",
+            "maternity leave",
+            "sick lave",
             "How much is the home-office ergonomic stipend?",
             "What is the home-office ergonomic stipend?",
             "Where is paternity leave taken?",
@@ -51,3 +54,12 @@ class PipelineTest(unittest.TestCase):
         ]:
             with self.subTest(question=question):
                 self.assertEqual(rag.answer(question), {"answer": "[not found]", "sources": []})
+
+    @unittest.skipUnless(Path(os.getenv("PDF_PATH", "assigned.pdf")).is_file(), "Manual required")
+    def test_short_and_misspelled_queries(self):
+        for question, page in [
+            ("lave policy", 39), ("patrnity lave", 39), ("paterniti leave", 39),
+            ("hotel limt", 27), ("esop", 11), ("how many weeks paternity lave", 39),
+        ]:
+            with self.subTest(question=question):
+                self.assertEqual(rag.answer(question)["sources"], [page])
